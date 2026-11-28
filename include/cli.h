@@ -15,6 +15,7 @@
 #include "game.h"
 
 #define CLI_DEFAULT_PORT                "/dev/ttyACM0"
+#define CLI_MAX_PORT_LEN                128
 
 #define CLI_DEFAULT_TICK_MS             65
 #define CLI_MIN_TICK_MS                 25
@@ -45,6 +46,7 @@
 #define CLI_MAX_BIRDX                   20
 
 #define CLI_DEFAULT_PLAYER              "Player"
+#define CLI_MAX_NAME_LEN                32
 
 typedef enum {
     CLI_OK,
@@ -52,18 +54,18 @@ typedef enum {
     CLI_ERROR
 } CliStatus_t;
 
+typedef struct {
+    char serial_port[CLI_MAX_PORT_LEN];
+    char player_name[CLI_MAX_NAME_LEN];
+} GameData;
+
 /**
  * @brief Handle command line arguments
  * 
  * Arguments:
  * - '-p <device>'      : serial port
  * - '-s <ms>'          : game speed in ms
- * - '-gr <row/tick^2>' : gravity -> row / tick^2
- * - '-v <row/tick>'    : vertical speed after jumping
- * - '-pg <row>'        : pipe gap
- * - '-ps <col>'        : distance between two pipes
- * - '-pw <col>'        : pipe width
- * - '-b <xpos>'        : bird vertical position
+ * - '-g <row>'         : pipe gap
  * - '-n <name>'        : players name
  * - '-h'               : user manual
  * 
@@ -72,7 +74,7 @@ typedef enum {
  * @param cfg Game config to modify
  * @return Returns with the success
  */
-CliStatus_t CLI_Args(int argc, char *const argv[], GameConfig *cfg);
+CliStatus_t CLI_Args(int argc, char *const argv[], GameConfig *cfg, GameData *data);
 
 /**
  * @brief Prints the user manual
