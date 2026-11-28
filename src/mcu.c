@@ -126,7 +126,7 @@ bool MCU_SendScore(uint16_t score)
  * @param mode Gamemode value
  * @return Returns true if the sending was successful
  */
-bool MCU_SendGamemode(Gamemode_t mode)
+bool MCU_SendGamemode(GameState mode)
 {
     uint8_t packet[2] = {
         GAMEMODE_HEADER,
