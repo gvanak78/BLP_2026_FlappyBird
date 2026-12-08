@@ -1,12 +1,11 @@
 # ninja log v5
-0	24	1795696139091054209	CMakeFiles/FlappyBird.dir/src/main.c.o	616d8ed9aa07b38d
-24	52	1795696139115066208	FlappyBird	4795bee5ab89c31c
-3	132	1795719509212918534	CMakeFiles/FlappyBird.dir/src/game.c.o	31389c4fb448468a
-1	133	1795719509212918534	CMakeFiles/FlappyBird.dir/src/cli.c.o	d4f78e9a4b879f1e
-132	156	1795719509236930534	CMakeFiles/FlappyBird.dir/src/mcu.c.o	36397f3edf428496
-0	177	1795719509256940534	CMakeFiles/FlappyBird.dir/src/main.c.o	616d8ed9aa07b38d
-156	181	1795719509264944533	CMakeFiles/FlappyBird.dir/src/ui.c.o	f42f176fbe3d51cd
-133	185	1795719509268946534	CMakeFiles/FlappyBird.dir/src/score.c.o	73bfbf409032458b
-185	238	1795719509320972533	FlappyBird	24183668e8a2523d
-0	58	1795719891459943218	CMakeFiles/FlappyBird.dir/src/main.c.o	616d8ed9aa07b38d
-61	83	1795719891487957218	FlappyBird	24183668e8a2523d
+225	267	1796510834791969232	FlappyBird	1ed8e4d2a62059e7
+149	225	1796510834747969231	CMakeFiles/FlappyBird.dir/src/ui.c.o	19f857a8d2357104
+125	188	1796510834711969231	CMakeFiles/FlappyBird.dir/src/score.c.o	3653cd2a19576f4e
+65	156	1796510834679969230	CMakeFiles/FlappyBird.dir/src/mcu.c.o	6af5c09b509c26b0
+22	149	1796510834675969230	CMakeFiles/FlappyBird.dir/src/game.c.o	88886fbeec3f6c0f
+1	125	1796510834647969229	CMakeFiles/FlappyBird.dir/src/cli.c.o	68b3f4ea08815c10
+1	65	1796510834591969228	CMakeFiles/FlappyBird.dir/src/main.c.o	e2f62a57ec7e16db
+0	3	0	clean	a31eedcededa8236
+7	263	1796750304746270957	CMakeFiles/FlappyBird.dir/src/ui.c.o	19f857a8d2357104
+264	358	1796750304842318961	FlappyBird	1ed8e4d2a62059e7
