@@ -1,10 +1,3 @@
-/*#include <stdio.h>
-
-int main(int argc, char *argv[])
-{
-    printf("Mukszik faintos\n");
-    return 0;
-}*/
 #define _POSIX_C_SOURCE 200809L
 
 #include <poll.h>
@@ -18,18 +11,17 @@ int main(int argc, char *argv[])
 #include "cli.h"
 #include "game.h"
 #include "mcu.h"
+#include "score.h"
 #include "ui.h"
 
 static volatile sig_atomic_t running = 1;
 
-/* Biztonsagos leallas Ctrl+C (SIGINT) vagy SIGTERM eseten */
 static void handle_signal(int sig)
 {
     (void)sig;
     running = 0;
 }
 
-/* Monoton ora lekerdezese milliszekundumban az egyenletes jatekidomeziteshez */
 static long long get_time_ms(void)
 {
     struct timespec ts;
@@ -42,7 +34,6 @@ int main(int argc, char *argv[])
     GameConfig cfg;
     GameData data;
 
-    /* 1. Parancssori kapcsolok feldolgozasa */
     CliStatus_t cli_res = CLI_Args(argc, argv, &cfg, &data);
     if (cli_res == CLI_HELP) {
         return EXIT_SUCCESS;
@@ -53,16 +44,13 @@ int main(int argc, char *argv[])
 
     srand((unsigned int)time(NULL));
 
-    /* Jelzeskezeles beallitasa, hogy a terminal ne maradjon torott allapotban */
     struct sigaction sa = {0};
     sa.sa_handler = handle_signal;
     sigaction(SIGINT, &sa, NULL);
     sigaction(SIGTERM, &sa, NULL);
 
-    /* 2. Mikrokontroller soros port inicializalasa (ha nincs csatlakoztatva, billentyuzetrol megy tovabb) */
     bool mcu_connected = MCU_Init(data.serial_port);
 
-    /* 3. Terminal UI (ncurses) inicializalasa */
     if (!UI_Init()) {
         fprintf(stderr, "Hiba: Nem sikerult inicializalni az ncurses feluletet.\n");
         if (mcu_connected) {
@@ -71,15 +59,18 @@ int main(int argc, char *argv[])
         return EXIT_FAILURE;
     }
 
-    /* 4. Jatekter meretenek lekerdezese es jatek inicializalasa */
     int play_w = 60;
     int play_h = 20;
     UI_GetPlayDimensions(&play_w, &play_h);
 
-    Game game;
-    game_init(&game, play_w, play_h, &cfg, 0);
+    /* Toplista es eddigi rekord betoltese a score modul fuggvenyeivel */
+    Score_t top_scores[10];
+    size_t top_count = score_load_sorted(SCORE_DEFAULT_FILE, top_scores, 10);
+    int best_score = score_get_best(SCORE_DEFAULT_FILE);
 
-    /* Kezdeti allapot es pontszam szinkronizalasa az STK3700 fele */
+    Game game;
+    game_init(&game, play_w, play_h, &cfg, best_score);
+
     if (mcu_connected) {
         MCU_SendGamemode(game.state);
         MCU_SendScore((uint16_t)game.score);
@@ -87,12 +78,12 @@ int main(int argc, char *argv[])
         game.score_changed = false;
     }
 
-    /* 5. Pszeudo-parhuzamos foprogram-ciklus poll() hasznalataval */
     struct pollfd pfd;
     pfd.fd = STDIN_FILENO;
     pfd.events = POLLIN;
 
     long long last_tick_ms = get_time_ms();
+    bool score_saved_this_round = false;
 
     while (running) {
         long long now_ms = get_time_ms();
@@ -102,10 +93,8 @@ int main(int argc, char *argv[])
             timeout_ms = 0;
         }
 
-        /* Varakozas billentyuzet esemenyre vagy a kovetkezo tick idopontjaig */
         int poll_ret = poll(&pfd, 1, timeout_ms);
 
-        /* Terminal bemenet kezelese */
         if (poll_ret > 0 && (pfd.revents & POLLIN)) {
             UiEvent ev = UI_HandleInput(&game, &data);
             if (ev == UI_EVENT_QUIT) {
@@ -116,26 +105,30 @@ int main(int argc, char *argv[])
             } else if (ev == UI_EVENT_RESTART) {
                 game_restart(&game);
             } else if (ev == UI_EVENT_CONFIG_CHANGED) {
-                /* Elonezeti palya frissitese a menuben modositott parameterekkel */
                 game_restart(&game);
             }
         }
 
-        /* Mikrokontroller (STK3700) gombnyomasanak figyelese */
         if (mcu_connected && MCU_Jump()) {
             game_start_or_flap(&game);
         }
 
-        /* Jateklogika leptetese tick_ms idokozonkent */
         now_ms = get_time_ms();
         if ((now_ms - last_tick_ms) >= game.cfg.tick_ms) {
             last_tick_ms = now_ms;
             if (game.state == STATE_PLAYING) {
+                score_saved_this_round = false;
                 game_step(&game);
             }
         }
 
-        /* Allapot- es pontszamvaltozasok kuldese a mikrokontrollernek */
+        /* Pontszam mentese Game Over eseten a score_append() segitsegevel */
+        if (game.state == STATE_GAME_OVER && !score_saved_this_round) {
+            score_append(SCORE_DEFAULT_FILE, data.player_name, game.score);
+            top_count = score_load_sorted(SCORE_DEFAULT_FILE, top_scores, 10);
+            score_saved_this_round = true;
+        }
+
         if (mcu_connected) {
             if (game.state_changed) {
                 MCU_SendGamemode(game.state);
@@ -147,15 +140,16 @@ int main(int argc, char *argv[])
             }
         }
 
-        /* Kepernyo ujrarajzolasa */
-        UI_Render(&game, &data, mcu_connected);
+        UI_Render(&game, &data, mcu_connected, top_scores, top_count);
     }
 
-    /* 6. Eroforrasok felszabaditasa */
     UI_Cleanup();
     if (mcu_connected) {
         MCU_Close();
     }
+
+    /* Kilepes utan a terminalba is kiiratjuk a rendezett toplistat */
+    score_print_table(SCORE_DEFAULT_FILE, 10);
 
     return EXIT_SUCCESS;
 }

@@ -2,7 +2,6 @@
 #include <ncurses.h>
 #include <string.h>
 
-/* Szinparok azonositoi */
 enum {
     CP_DEFAULT = 1,
     CP_BORDER,
@@ -13,9 +12,10 @@ enum {
     CP_GAMEOVER
 };
 
-/* Menupontok indexei */
 enum {
     MENU_START = 0,
+    MENU_SCOREBOARD,
+    MENU_NAME,
     MENU_SPEED,
     MENU_GAP,
     MENU_GRAVITY,
@@ -24,8 +24,8 @@ enum {
 };
 
 static int selected_menu_item = MENU_START;
+static bool showing_scoreboard = false;
 
-/* Ertekek korlatozasa */
 static int clamp_int(int val, int min_v, int max_v)
 {
     if (val < min_v) return min_v;
@@ -46,11 +46,11 @@ bool UI_Init(void)
         return false;
     }
 
-    cbreak();               /* Azonnali karakterbeolvasas Enter nelkul */
-    noecho();               /* Ne jelenjenek meg a leutott karakterek */
-    curs_set(0);            /* Kurzor elrejtese */
-    keypad(stdscr, TRUE);   /* Nyilbillentyuk engedelyezese */
-    nodelay(stdscr, TRUE);  /* Nem blokkolo getch() a poll() ciklus miatt */
+    cbreak();
+    noecho();
+    curs_set(0);
+    keypad(stdscr, TRUE);
+    nodelay(stdscr, TRUE);
 
     if (has_colors()) {
         start_color();
@@ -83,9 +83,7 @@ void UI_GetPlayDimensions(int *out_width, int *out_height)
     int max_x = 80;
     getmaxyx(stdscr, max_y, max_x);
 
-    /* 2 sor a fejlecnek + 2 sor a keretnek (fent/lent) */
     int h = max_y - 4;
-    /* 2 oszlop a keretnek (bal/jobb) */
     int w = max_x - 2;
 
     if (w < 30) w = 30;
@@ -107,12 +105,19 @@ UiEvent UI_HandleInput(Game *game, GameData *data)
         return UI_EVENT_NONE;
     }
 
-    /* Globalis kilepes */
     if (ch == 'q' || ch == 'Q') {
         return UI_EVENT_QUIT;
     }
 
     if (game->state == STATE_MENU) {
+        if (showing_scoreboard) {
+            if (ch == 27 || ch == ' ' || ch == '\n' || ch == '\r' ||
+                ch == 'r' || ch == 'R' || ch == 'm' || ch == 'M' || ch == KEY_BACKSPACE) {
+                showing_scoreboard = false;
+            }
+            return UI_EVENT_NONE;
+        }
+
         switch (ch) {
             case KEY_UP:
             case 'w':
@@ -128,7 +133,6 @@ UiEvent UI_HandleInput(Game *game, GameData *data)
 
             case KEY_LEFT:
                 if (selected_menu_item == MENU_SPEED) {
-                    /* Kisebb tick_ms = gyorsabb jatek, balra lassitunk (+5 ms) */
                     game->cfg.tick_ms = clamp_int(game->cfg.tick_ms + 5, CLI_MIN_TICK_MS, CLI_MAX_TICK_MS);
                     return UI_EVENT_CONFIG_CHANGED;
                 } else if (selected_menu_item == MENU_GAP) {
@@ -142,7 +146,6 @@ UiEvent UI_HandleInput(Game *game, GameData *data)
 
             case KEY_RIGHT:
                 if (selected_menu_item == MENU_SPEED) {
-                    /* Jobbra gyorsitunk (-5 ms) */
                     game->cfg.tick_ms = clamp_int(game->cfg.tick_ms - 5, CLI_MIN_TICK_MS, CLI_MAX_TICK_MS);
                     return UI_EVENT_CONFIG_CHANGED;
                 } else if (selected_menu_item == MENU_GAP) {
@@ -154,14 +157,40 @@ UiEvent UI_HandleInput(Game *game, GameData *data)
                 }
                 break;
 
-            case ' ':
-            case '\n':
-            case '\r':
-            case KEY_ENTER:
-                if (selected_menu_item == MENU_QUIT) {
-                    return UI_EVENT_QUIT;
-                }
-                return UI_EVENT_FLAP;
+   case ' ':
+         case '\n':
+         case '\r':
+         case KEY_ENTER:
+             if (selected_menu_item == MENU_QUIT) {
+                 return UI_EVENT_QUIT;
+             } else if (selected_menu_item == MENU_SCOREBOARD) {
+                 showing_scoreboard = true;
+                 return UI_EVENT_NONE;
+             } else if (selected_menu_item == MENU_NAME && data != NULL) {
+                 char buf[CLI_MAX_NAME_LEN] = {0};
+                 int center_x = (game->play_width + 2) / 2;
+
+                 nodelay(stdscr, FALSE);
+                 echo();
+                 curs_set(1);
+
+                 attron(COLOR_PAIR(CP_HIGHLIGHT) | A_BOLD);
+                 mvprintw(9, center_x - 16, " Uj nev:                        ");
+                 move(9, center_x - 7);
+                 getnstr(buf, CLI_MAX_NAME_LEN - 1);
+                 attroff(COLOR_PAIR(CP_HIGHLIGHT) | A_BOLD);
+
+                 noecho();
+                 curs_set(0);
+                 nodelay(stdscr, TRUE);
+
+                 /* Tiltott karakterek (; es ures nev) szurese */
+                 if (buf[0] != '\0' && strchr(buf, ';') == NULL) {
+                     snprintf(data->player_name, sizeof(data->player_name), "%s", buf);
+                 }
+                 return UI_EVENT_NONE;
+             }
+             return UI_EVENT_FLAP;
 
             default:
                 break;
@@ -172,23 +201,22 @@ UiEvent UI_HandleInput(Game *game, GameData *data)
         }
     } else if (game->state == STATE_GAME_OVER) {
         if (ch == ' ' || ch == 'w' || ch == 'W' || ch == '\n' || ch == '\r') {
-            return UI_EVENT_FLAP; /* Azonnali ujrajatszas */
+            return UI_EVENT_FLAP;
         } else if (ch == 'r' || ch == 'R' || ch == 'm' || ch == 'M') {
-            return UI_EVENT_RESTART; /* Vissza a menube */
+            showing_scoreboard = false;
+            return UI_EVENT_RESTART;
         }
     }
 
     return UI_EVENT_NONE;
 }
 
-/* Segedfuggveny a keret es fejlec kirajzolasahoz */
 static void draw_frame_and_header(const Game *game, const GameData *data, bool mcu_connected)
 {
     int frame_w = game->play_width + 2;
     int frame_h = game->play_height + 2;
-    int offset_y = 2; /* Felso 2 sor a fejlecnek */
+    int offset_y = 2;
 
-    /* Fejlec sav */
     attron(COLOR_PAIR(CP_HEADER) | A_BOLD);
     for (int x = 0; x < frame_w; x++) {
         mvaddch(0, x, ' ');
@@ -200,7 +228,6 @@ static void draw_frame_and_header(const Game *game, const GameData *data, bool m
              mcu_connected ? "OK" : "OFF");
     attroff(COLOR_PAIR(CP_HEADER) | A_BOLD);
 
-    /* Jatekter keret */
     attron(COLOR_PAIR(CP_BORDER));
     mvaddch(offset_y, 0, ACS_ULCORNER);
     mvaddch(offset_y, frame_w - 1, ACS_URCORNER);
@@ -208,23 +235,21 @@ static void draw_frame_and_header(const Game *game, const GameData *data, bool m
     mvaddch(offset_y + frame_h - 1, frame_w - 1, ACS_LRCORNER);
 
     for (int x = 1; x < frame_w - 1; x++) {
-        mvaddch(offset_y,  x, ACS_HLINE);
-        mvaddch(offset_y +  frame_h - 1, x, ACS_HLINE);
+        mvaddch(offset_y, x, ACS_HLINE);
+        mvaddch(offset_y + frame_h - 1, x, ACS_HLINE);
     }
     for (int y = 1; y < frame_h - 1; y++) {
-        mvaddch( offset_y + y, 0, ACS_VLINE);
+        mvaddch(offset_y + y, 0, ACS_VLINE);
         mvaddch(offset_y + y, frame_w - 1, ACS_VLINE);
     }
     attroff(COLOR_PAIR(CP_BORDER));
 }
 
-/* Jatekter (csovek es madar) kirajzolasa */
 static void draw_playfield(const Game *game)
 {
     int offset_x = 1;
-    int offset_y = 3; /* 2 sor fejlec + 1 sor felso keret */
+    int offset_y = 3;
 
-    /* 1. Csovek/akadályok kirajzolas */
     attron(COLOR_PAIR(CP_PIPE) | A_BOLD);
     for (int i = 0; i < game->pipe_count; i++) {
         const Pipe *p = &game->pipes[i];
@@ -232,19 +257,17 @@ static void draw_playfield(const Game *game)
             continue;
         }
 
-        for (int  dx = 0; dx < game-> cfg.pipe_width; dx++) {
+        for (int dx = 0; dx < game->cfg.pipe_width; dx++) {
             int px = p->x + dx;
             if (px < 0 || px >= game->play_width) {
                 continue;
             }
 
-            /* Felso cso */
             for (int py = 0; py < p->gap_top && py < game->play_height; py++) {
                 char ch = (py == p->gap_top - 1) ? '=' : '#';
                 mvaddch(offset_y + py, offset_x + px, ch);
             }
 
-            /* Also cso */
             for (int py = p->gap_bottom; py < game->play_height; py++) {
                 char ch = (py == p->gap_bottom) ? '=' : '#';
                 mvaddch(offset_y + py, offset_x + px, ch);
@@ -253,13 +276,11 @@ static void draw_playfield(const Game *game)
     }
     attroff(COLOR_PAIR(CP_PIPE) | A_BOLD);
 
-    /* 2. Madar kirajzolas */
     int by = (int)(game->bird.y + (game->bird.y >= 0.0 ? 0.5 : -0.5));
     int bx = game->cfg.bird_x;
 
     if (by >= 0 && by < game->play_height && bx >= 0 && bx < game->play_width) {
         attron(COLOR_PAIR(CP_BIRD) | A_BOLD);
-        /* Szarny animacio sebesseg alapjan */
         const char *sprite = (game->bird.vy < 0.0) ? "\\o>" : "/o>";
         for (int i = 0; sprite[i] != '\0'; i++) {
             if (bx + i < game->play_width) {
@@ -270,11 +291,44 @@ static void draw_playfield(const Game *game)
     }
 }
 
-/* Menu felulet kirajzolasa */
-static void draw_menu_overlay(const Game *game)
+static void draw_scoreboard_overlay(const Game *game, const Score_t *scores, size_t score_count)
 {
     int center_x = (game->play_width + 2) / 2;
-    int start_y = 5;
+    int start_y = 4;
+
+    attron(COLOR_PAIR(CP_BIRD) | A_BOLD);
+    mvprintw(start_y, center_x - 14, "=== SCOREBOARD (TOP 10) ===");
+    attroff(COLOR_PAIR(CP_BIRD) | A_BOLD);
+
+    attron(COLOR_PAIR(CP_HEADER) | A_BOLD);
+    mvprintw(start_y + 2, center_x - 26, " Hely | Jatekos neve     |  Pont  | Datum            ");
+    attroff(COLOR_PAIR(CP_HEADER) | A_BOLD);
+
+    if (!scores || score_count == 0) {
+        attron(COLOR_PAIR(CP_DEFAULT));
+        mvprintw(start_y + 4, center_x - 14, "Meg nincs mentett eredmeny.");
+        attroff(COLOR_PAIR(CP_DEFAULT));
+    } else {
+        size_t limit = score_count > 10 ? 10 : score_count;
+        for (size_t i = 0; i < limit; i++) {
+            int pair = (i == 0) ? CP_BIRD : CP_DEFAULT;
+            attron(COLOR_PAIR(pair) | (i == 0 ? A_BOLD : 0));
+            mvprintw(start_y + 3 + (int)i, center_x - 26, "  %2zu. | %-16s | %6d | %-16s ",
+                     i + 1, scores[i].player_name, scores[i].score, scores[i].timestamp);
+            attroff(COLOR_PAIR(pair) | (i == 0 ? A_BOLD : 0));
+        }
+    }
+
+    attron(COLOR_PAIR(CP_BORDER));
+    mvprintw(start_y + 15, center_x - 17, "Visszalepes a menube: [SPACE / ESC]");
+    attroff(COLOR_PAIR(CP_BORDER));
+}
+
+static void draw_menu_overlay(const Game *game, const GameData *data)
+{
+
+    int center_x = (game->play_width + 2) / 2;
+    int start_y = 4;
 
     attron(COLOR_PAIR(CP_BIRD) | A_BOLD);
     mvprintw(start_y, center_x - 14, "=== FLAPPY BIRD (LINUX) ===");
@@ -284,16 +338,20 @@ static void draw_menu_overlay(const Game *game)
     char buf_speed[48];
     char buf_gap[48];
     char buf_grav[48];
+    char buf_name[48];
 
+    snprintf(buf_name, sizeof(buf_name), "Jatekos nev: %s", data ? data->player_name : "Player");
     snprintf(buf_speed, sizeof(buf_speed), "Tick ido (sebesseg):  < %3d ms >", game->cfg.tick_ms);
     snprintf(buf_gap,   sizeof(buf_gap),   "Csores magassaga:     < %3d sor >", game->cfg.pipe_gap);
     snprintf(buf_grav,  sizeof(buf_grav),  "Gravitacio:           < %.2f >", game->cfg.gravity);
 
-    labels[MENU_START]   = "      [ JATEK INDITASA ]      ";
-    labels[MENU_SPEED]   = buf_speed;
-    labels[MENU_GAP]     = buf_gap;
-    labels[MENU_GRAVITY] = buf_grav;
-    labels[MENU_QUIT]    = "         [ KILEPES ]          ";
+    labels[MENU_START]      = "      [ JATEK INDITASA ]      ";
+    labels[MENU_SCOREBOARD] = "        [ SCOREBOARD ]        ";
+    labels[MENU_NAME]       = buf_name;
+    labels[MENU_SPEED]      = buf_speed;
+    labels[MENU_GAP]        = buf_gap;
+    labels[MENU_GRAVITY]    = buf_grav;
+    labels[MENU_QUIT]       = "         [ KILEPES ]          ";
 
     for (int i = 0; i < MENU_ITEM_COUNT; i++) {
         int y = start_y + 2 + i * 2;
@@ -309,11 +367,10 @@ static void draw_menu_overlay(const Game *game)
     }
 
     attron(COLOR_PAIR(CP_BORDER));
-    mvprintw(start_y + 13, center_x - 24, "Navigacio: Fel/Le | Modositas: Bal/Jobb | Start: SPACE");
+    mvprintw(start_y + 15, center_x - 24, "Navigacio: Fel/Le | Modositas: Bal/Jobb | Valaszt: SPACE");
     attroff(COLOR_PAIR(CP_BORDER));
 }
 
-/* Game Over felulet kirajzolasa */
 static void draw_gameover_overlay(const Game *game)
 {
     int center_x = (game->play_width + 2) / 2;
@@ -337,7 +394,8 @@ static void draw_gameover_overlay(const Game *game)
     attroff(COLOR_PAIR(CP_DEFAULT));
 }
 
-void UI_Render(const Game *game, const GameData *data, bool mcu_connected)
+void UI_Render(const Game *game, const GameData *data, bool mcu_connected,
+               const Score_t *scores, size_t score_count)
 {
     if (!game) {
         return;
@@ -347,14 +405,18 @@ void UI_Render(const Game *game, const GameData *data, bool mcu_connected)
 
     draw_frame_and_header(game, data, mcu_connected);
 
-    if (game -> state == STATE_MENU) {
-        draw_playfield (game);
-        draw_menu_overlay(game);
-    } else if (game-> state == STATE_PLAYING) {
+    if (game->state == STATE_MENU) {
+        draw_playfield(game);
+        if (showing_scoreboard) {
+            draw_scoreboard_overlay(game, scores, score_count);
+        } else {
+            draw_menu_overlay(game, data);
+        }
+    } else if (game->state == STATE_PLAYING) {
         draw_playfield(game);
     } else if (game->state == STATE_GAME_OVER) {
         draw_playfield(game);
-        draw_gameover_overlay( game);
+        draw_gameover_overlay(game);
     }
 
     refresh();

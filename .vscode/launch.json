@@ -5,7 +5,7 @@
         "type": "cppdbg",
         "request": "launch",
         "program": "${command:cmake.launchTargetPath}",
-        "args": [],
+        "args": [ "-s 30" ],
         "stopAtEntry": false,
         "cwd": "${workspaceFolder}",
         "environment": [],
