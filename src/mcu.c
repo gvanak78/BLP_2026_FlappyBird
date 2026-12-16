@@ -75,6 +75,11 @@ bool MCU_Init(const char *device)
     return true;
 }
 
+int MCU_GetFd(void)
+{
+    return serial_fd;
+}
+
 /**
  * @brief Read the input buffer for jump message
  * @return Returns true if there was jump message

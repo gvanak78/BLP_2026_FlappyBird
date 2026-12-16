@@ -139,7 +139,7 @@ void score_print_table(const char *filepath, size_t top_n)
     size_t cnt = score_load_sorted(filepath, scores, top_n);
 
     printf("\n======================================================");
-    printf("\n||                  TOP %zu SCORES                  ||", top_n);
+    printf("\n||                  TOP %zu REKORD                   ||", top_n);
     printf("\n======================================================");
 
     if (cnt == 0) {

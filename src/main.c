@@ -78,9 +78,12 @@ int main(int argc, char *argv[])
         game.score_changed = false;
     }
 
-    struct pollfd pfd;
-    pfd.fd = STDIN_FILENO;
-    pfd.events = POLLIN;
+    struct pollfd pfd[2];
+    pfd[0].fd = STDIN_FILENO;
+    pfd[0].events = POLLIN;
+
+    pfd[1].fd = MCU_GetFd();
+    pfd[1].events = POLLIN;
 
     long long last_tick_ms = get_time_ms();
     bool score_saved_this_round = false;
@@ -93,24 +96,34 @@ int main(int argc, char *argv[])
             timeout_ms = 0;
         }
 
-        int poll_ret = poll(&pfd, 1, timeout_ms);
+        int poll_ret = poll(pfd, 2, timeout_ms);
 
-        if (poll_ret > 0 && (pfd.revents & POLLIN)) {
-            UiEvent ev = UI_HandleInput(&game, &data);
-            if (ev == UI_EVENT_QUIT) {
-                running = 0;
-                break;
-            } else if (ev == UI_EVENT_FLAP) {
-                game_start_or_flap(&game);
-            } else if (ev == UI_EVENT_RESTART) {
-                game_restart(&game);
-            } else if (ev == UI_EVENT_CONFIG_CHANGED) {
-                game_restart(&game);
+        if (poll_ret > 0) {
+            if (pfd[0].revents & POLLIN) {
+                UiEvent ev = UI_HandleInput(&game, &data);
+                if (ev == UI_EVENT_QUIT) {
+                    running = 0;
+                    break;
+                } else if (ev == UI_EVENT_FLAP) {
+                    game_start_or_flap(&game);
+                } else if (ev == UI_EVENT_RESTART) {
+                    game_restart(&game);
+                } else if (ev == UI_EVENT_CONFIG_CHANGED) {
+                    game_restart(&game);
+                }
             }
-        }
 
-        if (mcu_connected && MCU_Jump()) {
-            game_start_or_flap(&game);
+            if (pfd[1].revents & POLLIN) {
+                if (MCU_Jump()) {
+                    game_start_or_flap(&game);
+                }
+            }
+
+            if (pfd[1].revents & (POLLERR | POLLHUP | POLLNVAL)) {
+                MCU_Close();
+                mcu_connected = false;
+                pfd[1].fd = -1;
+            }
         }
 
         now_ms = get_time_ms();
