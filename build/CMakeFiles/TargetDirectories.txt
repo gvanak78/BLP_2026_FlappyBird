@@ -1,3 +1,0 @@
-/home/blp/Documents/projektek/BLP_2026_FlappyBird/build/CMakeFiles/FlappyBird.dir
-/home/blp/Documents/projektek/BLP_2026_FlappyBird/build/CMakeFiles/edit_cache.dir
-/home/blp/Documents/projektek/BLP_2026_FlappyBird/build/CMakeFiles/rebuild_cache.dir
