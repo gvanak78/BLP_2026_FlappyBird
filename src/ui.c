@@ -76,7 +76,7 @@ void UI_Cleanup(void)
         endwin();
     }
 }
-
+//megadja a játék méretét a terminálablak alapján, ha túl kicsi az ablak akkor 30*12 ad hogy ne omoljon össze a játék logikája pl a gapek mérete miatt
 void UI_GetPlayDimensions(int *out_width, int *out_height)
 {
     int max_y = 24;
@@ -95,6 +95,7 @@ void UI_GetPlayDimensions(int *out_width, int *out_height)
 
 UiEvent UI_HandleInput(Game *game, GameData *data)
 {
+    
     (void)data;
     if (!game) {
         return UI_EVENT_NONE;
@@ -227,17 +228,18 @@ static void draw_frame_and_header(const Game *game, const GameData *data, bool m
              game->best_score,
              mcu_connected ? "OK" : "OFF");
     attroff(COLOR_PAIR(CP_HEADER) | A_BOLD);
-
+//keret sarkainak megrajzolása
     attron(COLOR_PAIR(CP_BORDER));
     mvaddch(offset_y, 0, ACS_ULCORNER);
     mvaddch(offset_y, frame_w - 1, ACS_URCORNER);
     mvaddch(offset_y + frame_h - 1, 0, ACS_LLCORNER);
     mvaddch(offset_y + frame_h - 1, frame_w - 1, ACS_LRCORNER);
-
+//keret aljának és tetejének megrajzolása
     for (int x = 1; x < frame_w - 1; x++) {
         mvaddch(offset_y, x, ACS_HLINE);
         mvaddch(offset_y + frame_h - 1, x, ACS_HLINE);
     }
+//keret bakól és jobb szélének megrajzolása
     for (int y = 1; y < frame_h - 1; y++) {
         mvaddch(offset_y + y, 0, ACS_VLINE);
         mvaddch(offset_y + y, frame_w - 1, ACS_VLINE);
@@ -249,25 +251,25 @@ static void draw_playfield(const Game *game)
 {
     int offset_x = 1;
     int offset_y = 3;
-
+//végigmegy minden oszlopon
     attron(COLOR_PAIR(CP_PIPE) | A_BOLD);
     for (int i = 0; i < game->pipe_count; i++) {
         const Pipe *p = &game->pipes[i];
         if (!p->active) {
             continue;
         }
-
+//megnézi a cső teljes szélességét, ha egy cső nincs benne teljesen a képben akkor nem rajzolja tovább
         for (int dx = 0; dx < game->cfg.pipe_width; dx++) {
             int px = p->x + dx;
             if (px < 0 || px >= game->play_width) {
                 continue;
             }
-
+//kirajzolja a csövet a keret-től a gap tetejéig
             for (int py = 0; py < p->gap_top && py < game->play_height; py++) {
                 char ch = (py == p->gap_top - 1) ? '=' : '#';
                 mvaddch(offset_y + py, offset_x + px, ch);
             }
-
+//a gap aljától kirajzolja az oszlopot a keret aljáig
             for (int py = p->gap_bottom; py < game->play_height; py++) {
                 char ch = (py == p->gap_bottom) ? '=' : '#';
                 mvaddch(offset_y + py, offset_x + px, ch);
@@ -276,6 +278,7 @@ static void draw_playfield(const Game *game)
     }
     attroff(COLOR_PAIR(CP_PIPE) | A_BOLD);
 
+//madár kirajzolása (double ról int típuskonverzió)
     int by = (int)(game->bird.y + (game->bird.y >= 0.0 ? 0.5 : -0.5));
     int bx = game->cfg.bird_x;
 
@@ -290,7 +293,7 @@ static void draw_playfield(const Game *game)
         attroff(COLOR_PAIR(CP_BIRD) | A_BOLD);
     }
 }
-
+//top 10 kirajzolása
 static void draw_scoreboard_overlay(const Game *game, const Score_t *scores, size_t score_count)
 {
     int center_x = (game->play_width + 2) / 2;
@@ -323,7 +326,7 @@ static void draw_scoreboard_overlay(const Game *game, const Score_t *scores, siz
     mvprintw(start_y + 15, center_x - 17, "Visszalepes a menube: [SPACE / ESC]");
     attroff(COLOR_PAIR(CP_BORDER));
 }
-
+//kijelzi a főmenüt és kiemeli sárgával azt a menüpontot "amin vagyunk"
 static void draw_menu_overlay(const Game *game, const GameData *data)
 {
 
@@ -352,7 +355,7 @@ static void draw_menu_overlay(const Game *game, const GameData *data)
     labels[MENU_GAP]        = buf_gap;
     labels[MENU_GRAVITY]    = buf_grav;
     labels[MENU_QUIT]       = "         [ KILEPES ]          ";
-
+//kiírja a menüt, azt amelyiken "vagyunk" félkövérrel
     for (int i = 0; i < MENU_ITEM_COUNT; i++) {
         int y = start_y + 2 + i * 2;
         if (i == selected_menu_item) {
@@ -397,6 +400,10 @@ static void draw_gameover_overlay(const Game *game)
 void UI_Render(const Game *game, const GameData *data, bool mcu_connected,
                const Score_t *scores, size_t score_count)
 {
+    //ellenőrzi hogy a kapott game ltezik-e
+    //lirajzolja a keretet
+    //megnézzük a gamestatet és annak megfelelően a menüt a játékot vagy a game over-t rajzoljuk ki
+
     if (!game) {
         return;
     }
